@@ -4,13 +4,15 @@
 
 **Document:** UI/UX Specification  
 **Version:** 1.0  
-**Status:** Draft  
+**Status:** Proposed UI/UX design; frontend not implemented
 **Frontend:** React  
 **Backend:** FastAPI  
 **Automation:** n8n  
-**Database:** PostgreSQL
+**Database:** MySQL (accessed only through FastAPI)
 
 ---
+
+> **Implementation note:** This is a future UI/UX design. The React frontend is not implemented. The backend currently exposes only the documented FastAPI APIs; do not treat screen mockups or proposed flows as existing capabilities. FastAPI owns lead scoring and classification.
 
 # 1. Purpose
 
@@ -40,13 +42,9 @@ React Customer Interface
    ▼
 FastAPI
    │
-   ├── PostgreSQL
-   │
-   └── n8n
-        │
-        ├── AI
-        ├── Notifications
-        └── Integrations
+   └── FastAPI → MySQL
+
+FastAPI-to-n8n workflow dispatch is future work; n8n must not access MySQL directly.
 ```
 
 For internal users:
@@ -61,7 +59,7 @@ React Dashboard
        FastAPI
           │
           ▼
-      PostgreSQL
+      MySQL via FastAPI
 ```
 
 ---
@@ -476,10 +474,9 @@ Use visually distinct status indicators.
 Example:
 
 ```text
-HOT
-WARM
-COLD
-UNQUALIFIED
+HOT (80–100)
+WARM (60–79)
+COLD (0–59)
 ```
 
 The exact colors should follow the application's design system.
@@ -492,7 +489,6 @@ Example:
 🔥 HOT
 ● WARM
 ○ COLD
-— UNQUALIFIED
 ```
 
 Icons and text should reinforce the classification.
@@ -1625,7 +1621,7 @@ The MVP frontend is complete when:
 - [ ] Accessibility basics are implemented.
 - [ ] API communication is centralized.
 - [ ] Frontend does not contain core business rules.
-- [ ] Frontend does not directly access PostgreSQL.
+- [ ] Frontend does not directly access MySQL.
 - [ ] Frontend does not contain secrets.
 - [ ] Component tests exist.
 - [ ] End-to-end critical paths are tested.
@@ -1677,14 +1673,12 @@ Database
                                 ▼
                              FASTAPI
                                 │
-              ┌─────────────────┼─────────────────┐
-              │                 │                 │
-              ▼                 ▼                 ▼
-          PostgreSQL           n8n             Auth
-                                │
-                    ┌───────────┼───────────┐
-                    ▼           ▼           ▼
-                   AI      Notifications  Sheets
+              ┌─────────────────┴─────────────────┐
+              ▼                                   ▼
+          MySQL via FastAPI               n8n via FastAPI APIs
+                                           (future integration)
+                                                 │
+                                Gemini / Notifications / Sheets (future)
 ```
 
 ---

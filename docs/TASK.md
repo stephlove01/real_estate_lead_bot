@@ -9,9 +9,9 @@
 
 ## 1. Project Status
 
-**Overall Status:** 🟡 Planning / Documentation Complete  
-**Current Phase:** Implementation Preparation  
-**MVP Status:** Not yet implemented
+**Overall Status:** 🟡 Implementation in Progress
+**Current Phase:** MySQL/SQLAlchemy backend, lead scoring, management/authentication APIs, seed tooling, and backend tests are implemented. The existing MySQL baseline stamp and seed application were verified in prior operations; the migration upgrade has not been run. Frontend, n8n/Gemini workflows, website response delivery, and production deployment remain pending.
+**MVP Status:** In progress; the customer-facing frontend and end-to-end automation are not implemented
 
 ### Status Legend
 
@@ -80,9 +80,11 @@ MVP COMPLETE
 - [x] Lead qualification specification
 - [x] Testing specification
 - [x] Deployment specification
-- [ ] Environment configuration
+- [x] Environment configuration
+- [x] System Architecture Document aligned with the implemented backend
+- [x] Architecture decision records distinguish accepted and pending decisions
 - [ ] Operations runbook
-- [ ] Implementation tracker
+- [x] Implementation tracker
 
 ---
 
@@ -90,66 +92,81 @@ MVP COMPLETE
 
 ## Repository
 
-- [ ] Create project repository
+- [x] Create project repository
 - [ ] Create initial branch structure
-- [ ] Create `.gitignore`
-- [ ] Create `.env.example`
-- [ ] Create README
-- [ ] Create documentation folders
-- [ ] Create frontend directory
-- [ ] Create backend directory
-- [ ] Create n8n directory
-- [ ] Create database directory
-- [ ] Create tests directory
+- [x] Create `.gitignore`
+- [x] Create `.env.example`
+- [x] Create README
+- [x] Create documentation folders
+- [x] Create frontend directory
+- [x] Create backend directory
+- [x] Create n8n directory
+- [x] Create database directory
+- [x] Create backend tests directory
 
 ## Development Environment
 
 - [ ] Install Node.js
 - [ ] Install Python
+- [x] Verify Python and Node.js
 - [ ] Create Python virtual environment
 - [ ] Install backend dependencies
 - [ ] Install frontend dependencies
-- [ ] Install/configure PostgreSQL
+- [ ] Verify MySQL installation
 - [ ] Configure n8n
-- [ ] Configure environment variables
+- [ ] Verify n8n
+- [x] Configure environment variables
 - [ ] Verify all services locally
 
 ---
 
 # 5. Database
 
-## PostgreSQL Setup
+## MySQL Setup
 
-- [ ] Create PostgreSQL database
-- [ ] Configure database connection
-- [ ] Create SQLAlchemy models
-- [ ] Configure Alembic
-- [ ] Create initial migration
-- [ ] Run migration successfully
-- [ ] Create seed data
+- [x] Create MySQL database
+- [x] Configure database connection
+- [x] Create SQLAlchemy models
+- [x] Create approved MVP database tables
+- [x] Verify created table structure and database connectivity
+- [x] Implement reusable SQLAlchemy engine, session factory, and request dependency
+- [x] Implement Lead Repository operations
+- [x] Configure Alembic
+- [x] Create and review the five-table Alembic baseline migration
+- [x] Review initial migration operations
+- [x] Verify existing MySQL schema read-only before baseline
+- [x] Stamp existing database at the reviewed revision (`cac1198de4b0`; post-stamp schema verification passed)
+- [ ] Apply the baseline migration to a new disposable database (not executed)
+- [x] Implement fictional, idempotent development seed data and tests
+- [x] Apply and verify development seed data in MySQL (18 rows; no skipped records)
 
 ## Core Tables
 
-- [ ] `users`
+The MVP model scope is limited to the five approved tables below; the other listed tables are deferred.
+
+- [x] `users`
 - [ ] `roles`
-- [ ] `leads`
-- [ ] `conversations`
-- [ ] `messages`
+- [x] `leads`
+- [x] `conversations`
+- [x] `messages`
 - [ ] `lead_scores`
 - [ ] `lead_assignments`
-- [ ] `follow_ups`
+- [x] `follow_ups`
 - [ ] `activities`
 - [ ] `integration_syncs`
 
 ## Database Validation
 
-- [ ] Test relationships
-- [ ] Test constraints
-- [ ] Test indexes
-- [ ] Test timestamps
-- [ ] Test UUID generation
-- [ ] Test duplicate message prevention
-- [ ] Test migrations
+- [x] Test relationships
+- [x] Test constraints
+- [x] Test indexes
+- [x] Test timestamps
+- [x] Test UUID generation
+- [x] Test duplicate message prevention
+- [x] Test Lead Repository persistence and filters
+- [x] Test session commit, rollback, and cleanup
+- [x] Test Alembic configuration and revision registration
+- [ ] Execute migration DDL against a disposable database
 
 ---
 
@@ -157,52 +174,55 @@ MVP COMPLETE
 
 ## Project Setup
 
-- [ ] Create FastAPI application
-- [ ] Configure application settings
-- [ ] Configure database connection
+- [x] Create FastAPI application
+- [x] Configure application settings
+- [x] Configure MySQL database connection
 - [ ] Configure logging
-- [ ] Configure CORS
-- [ ] Configure API versioning
-- [ ] Add health endpoint
+- [x] Configure CORS
+- [x] Configure API versioning
+- [x] Add health endpoint
 
 ## Authentication
 
-- [ ] Implement login
-- [ ] Implement JWT authentication
-- [ ] Implement password hashing
-- [ ] Implement role handling
-- [ ] Protect internal endpoints
+- [x] Implement login and registration
+- [x] Implement JWT authentication
+- [x] Implement password hashing
+- [ ] Implement role-based authorization (the user role is not used for permissions)
+- [x] Protect current-user and user-list endpoints
 
 ## Lead APIs
 
-- [ ] `POST /api/v1/leads`
-- [ ] `GET /api/v1/leads`
-- [ ] `GET /api/v1/leads/{id}`
-- [ ] `PATCH /api/v1/leads/{id}`
-- [ ] Lead status update
+- [x] `POST /api/v1/leads`
+- [x] `GET /api/v1/leads`
+- [x] `GET /api/v1/leads/{id}`
+- [x] `PATCH /api/v1/leads/{id}`
+- [x] Update supported lead status through `PATCH /api/v1/leads/{id}` (no separate transition workflow)
 - [ ] Lead assignment
-- [ ] Lead qualification endpoint
-- [ ] Lead filtering
-- [ ] Lead search
-- [ ] Lead pagination
+- [ ] Dedicated qualification endpoint (score is recalculated on lead create/update)
+- [x] Lead filtering
+- [x] Lead search
+- [x] Lead pagination
 
 ## Conversation APIs
 
-- [ ] Create conversation
-- [ ] Get conversation
-- [ ] Get conversation messages
-- [ ] Create customer message
-- [ ] Create bot message
+- [x] Create conversation
+- [x] Get conversation
+- [x] List lead conversations
+- [x] Get conversation messages
+- [x] Create customer message
+- [x] Create bot message
 - [ ] Message processing status
-- [ ] Message idempotency
+- [x] Message idempotency
 
 ## Follow-Up APIs
 
-- [ ] Create follow-up
-- [ ] Get follow-ups
-- [ ] Update follow-up
-- [ ] Complete follow-up
-- [ ] Cancel follow-up
+- [x] Create follow-up
+- [x] Get follow-up
+- [x] List lead follow-ups with pagination
+- [x] Update pending follow-up
+- [x] Complete follow-up with status transition validation
+- [x] Cancel follow-up with status transition validation
+- [ ] Global due-follow-up retrieval and reminder-delivery idempotency
 
 ## Activity APIs
 
@@ -280,12 +300,8 @@ MVP COMPLETE
 
 ### `PRH-LEAD-QUALIFY`
 
-- [ ] Receive lead data
-- [ ] Apply scoring rules
-- [ ] Calculate score
-- [ ] Determine classification
-- [ ] Save score history
-- [ ] Update lead
+- [ ] Submit extracted fields to FastAPI for validation and authoritative score recalculation
+- [ ] Route using the classification returned by FastAPI
 
 ## Sales Notification
 
@@ -372,28 +388,27 @@ MVP COMPLETE
 
 ## Scoring
 
-- [ ] Implement intent score
-- [ ] Implement property requirement score
-- [ ] Implement location score
-- [ ] Implement budget score
-- [ ] Implement timeline score
-- [ ] Implement contact information score
+- [x] Implement intent score
+- [x] Implement property requirement score
+- [x] Implement location score
+- [x] Implement budget score
+- [x] Implement timeline score
+- [x] Implement contact information score
 
 ## Classification
 
-- [ ] Implement HOT
-- [ ] Implement WARM
-- [ ] Implement COLD
-- [ ] Implement UNQUALIFIED
+- [x] Implement HOT
+- [x] Implement WARM
+- [x] Implement COLD
 
 ## Validation
 
-- [ ] Test score = 0
-- [ ] Test score = 100
-- [ ] Test classification boundaries
-- [ ] Test score recalculation
-- [ ] Test score reasons
-- [ ] Test incomplete leads
+- [x] Test score = 0
+- [x] Test score = 100
+- [x] Test classification boundaries
+- [x] Test score recalculation
+- [x] Test score reasons
+- [x] Test incomplete leads
 
 ---
 
@@ -401,13 +416,13 @@ MVP COMPLETE
 
 - [ ] Customer sends message
 - [ ] Message appears immediately
-- [ ] Backend receives message
+- [x] Conversation API accepts and persists messages
 - [ ] AI processes message
 - [ ] Lead information is extracted
 - [ ] Missing information is identified
 - [ ] Bot asks useful clarification
-- [ ] Lead is stored
-- [ ] Lead is scored
+- [ ] Website-chat processing automatically creates or updates a lead
+- [ ] Website-chat processing triggers authoritative lead scoring
 - [ ] Customer receives response
 - [ ] Sales team receives HOT lead notification
 - [ ] Sales agent can view lead
@@ -419,22 +434,26 @@ MVP COMPLETE
 
 ## Backend
 
-- [ ] Health endpoint test
-- [ ] Authentication tests
-- [ ] Lead creation test
-- [ ] Lead retrieval test
-- [ ] Lead update test
-- [ ] Message creation test
-- [ ] Validation tests
-- [ ] Authorization tests
+- [x] Health endpoint test
+- [x] Authentication and safe-user-profile tests
+- [x] Lead API creation, retrieval, listing, update, scoring, and validation tests
+- [x] Conversation and message creation, retrieval, ordering, pagination, and duplicate tests
+- [x] Follow-up API tests using isolated SQLite
+- [x] Follow-up pagination, update, completion, cancellation, and transition tests
+- [x] Validation tests
+- [x] Existing backend suite (latest recorded full run: 153 passed; not rerun during this documentation-only task)
+- [ ] Role/permission authorization tests (role-based authorization is not implemented)
 
 ## Database
 
-- [ ] Model tests
-- [ ] Relationship tests
-- [ ] Constraint tests
+- [x] Model tests
+- [x] Relationship tests
+- [x] Constraint and index tests
 - [ ] Migration tests
-- [ ] Transaction tests
+- [x] Transaction tests
+- [x] Repository persistence tests
+- [x] Session transaction and cleanup tests
+- [x] Seed idempotency, rollback, and SQLite isolation tests
 
 ## AI
 
@@ -496,7 +515,7 @@ MVP COMPLETE
 - [ ] Configure production `.env`
 - [ ] Build frontend
 - [ ] Build backend
-- [ ] Configure PostgreSQL
+- [ ] Select and configure the production MySQL deployment
 - [ ] Configure n8n
 - [ ] Configure Docker volumes
 - [ ] Run migrations
@@ -570,16 +589,12 @@ And the sales team can:
 
 ## 🔥 Next Tasks
 
-1. [ ] Create `ENVIRONMENT_CONFIG.md`
-2. [ ] Create `OPERATIONS_RUNBOOK.md`
-3. [ ] Create initial repository structure
-4. [ ] Set up backend
-5. [ ] Set up PostgreSQL
-6. [ ] Create database models
-7. [ ] Create first migration
-8. [ ] Implement FastAPI health endpoint
-9. [ ] Implement lead API
-10. [ ] Implement conversation/message API
+1. [ ] Build the React customer chat and sales interface
+2. [ ] Approve and implement the FastAPI-to-n8n event contract and service authentication
+3. [ ] Select and implement website chat response delivery
+4. [ ] Implement due-follow-up retrieval and reminder idempotency
+5. [ ] Implement and test Gemini/n8n workflows without duplicating FastAPI business logic
+6. [ ] Complete end-to-end testing and production deployment planning
 
 ---
 

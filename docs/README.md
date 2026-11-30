@@ -10,6 +10,7 @@ This folder contains the project specifications and design documents.
 | [LEAD_QUALIFICATION_SPEC.md](./LEAD_QUALIFICATION_SPEC.md) | Scoring & classification rules |
 | [TESTING_SPEC.md](./TESTING_SPEC.md) | Testing strategy |
 | [DEVELOPMENT_SETUP.md](./DEVELOPMENT_SETUP.md) | Local setup & implementation guide |
+| [architecture/decisions/](./architecture/decisions/) | Architecture Decision Records (ADRs) |
 
 ## Still at repository root (large files)
 
@@ -22,7 +23,11 @@ These larger specification documents remain at the root temporarily so their exa
 - `AI Specification.md`
 - `UI-UX Specification.md`
 - `DEPLOYMENT_SPEC.md`
-- `N8N_WORKFLOW_SPEC.md` (if present)
+- `n8n_workflow_specification_real_estate_lead_bot.md`
+
+## Architecture Decision Records
+
+ADRs are maintained in `docs/architecture/decisions/`. Each record identifies its status as accepted, proposed, or pending decision; a proposal must not be treated as an implemented capability.
 
 ## Naming Convention
 

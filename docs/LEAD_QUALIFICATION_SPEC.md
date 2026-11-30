@@ -6,6 +6,8 @@
 
 This document defines how the Real Estate Lead Bot should qualify incoming real estate leads.
 
+> **Implementation baseline:** FastAPI's lead-scoring service is authoritative. The implemented classifications are HOT (80–100), WARM (60–79), and COLD (0–59). There is no `UNQUALIFIED` classification, separate score-history table, automatic sales notification, or n8n scoring implementation. Recommendations below are not claims of implemented automation.
+
 The objective is simple:
 
 > Determine how ready and valuable a customer appears to be so the sales team knows which leads deserve the most immediate attention.
@@ -54,14 +56,13 @@ Action: Notify Sales Team
 
 # 3. Lead Classification
 
-The system uses four main classifications.
+The implemented service uses three classifications.
 
 | Score | Classification |
 |---:|---|
 | 80–100 | HOT |
 | 60–79 | WARM |
-| 30–59 | COLD |
-| 0–29 | UNQUALIFIED |
+| 0–59 | COLD |
 
 These thresholds can be adjusted later based on real business results.
 
@@ -334,7 +335,7 @@ Total = 25
 Classification:
 
 ```text
-UNQUALIFIED
+COLD
 ```
 
 The bot should not reject the customer.
@@ -444,7 +445,7 @@ Continue Qualification
 ## COLD
 
 ```text
-Score: 30–59
+Score: 0–59
 ```
 
 Recommended action:
@@ -456,26 +457,6 @@ Continue Qualification
    ↓
 Nurture / Follow-up
 ```
-
----
-
-## UNQUALIFIED
-
-```text
-Score: 0–29
-```
-
-Recommended action:
-
-```text
-Save Lead
-   ↓
-Ask Useful Questions
-   ↓
-Continue Qualification
-```
-
-The system should not automatically discard unqualified leads.
 
 ---
 
@@ -610,7 +591,7 @@ It already knows.
 
 # 16. Score Storage
 
-Every important score change should be stored.
+The current lead record stores its current score and classification. There is no separate score-history table or score-change history API. Any history/audit capability is future work.
 
 Example:
 

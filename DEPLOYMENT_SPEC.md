@@ -2,6 +2,8 @@
 
 # Real Estate Lead Bot — VPS Deployment Specification
 
+> **Superseded deployment draft:** The PostgreSQL-based diagrams, service names, ports, Docker Compose examples, and connection strings below are obsolete. The implemented MVP uses MySQL via FastAPI and has exactly five application tables. A MySQL production topology has not yet been selected or verified; do not execute the PostgreSQL deployment instructions below. n8n must access business data only through FastAPI and must never connect directly to MySQL.
+
 ## 1. Purpose
 
 This document defines how the Real Estate Lead Bot should be deployed to a VPS.

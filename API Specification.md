@@ -8,11 +8,13 @@
 **Backend:** Python + FastAPI  
 **Frontend:** React  
 **Automation:** n8n  
-**Database:** PostgreSQL  
+**Database:** MySQL
 **API Style:** REST  
 **Primary Format:** JSON
 
 ---
+
+> **Implementation baseline:** This specification contains both implemented contracts and future integration proposals. Implemented APIs are the lead, conversation/message, follow-up, and authentication/user routes documented below. MySQL contains exactly five application tables: `leads`, `conversations`, `messages`, `follow_ups`, and `users`. Only `/api/v1/auth/me` and `/api/v1/users` currently require user JWT authentication. There is no backend-to-n8n dispatch, selected webhook path, n8n service credential, message-processing status, global due-follow-up API, or response-delivery API. Sections explicitly marked proposed or future are not implemented contracts.
 
 # 1. Purpose
 
@@ -64,15 +66,12 @@ The primary application architecture is:
          ├───────────────┐
          │               │
          ▼               ▼
-┌────────────────┐ ┌───────────────┐
-│   PostgreSQL   │ │      n8n      │
-│   Database     │ │   Workflows   │
-└────────────────┘ └───────┬───────┘
-                            │
-                   ┌────────┼────────┐
-                   ▼        ▼        ▼
-                  AI    Google     Notifications
-                        Sheets
+┌────────────────┐
+│     MySQL      │
+│ 5 MVP tables   │
+└────────────────┘
+
+FastAPI ⇄ n8n is an approved future integration; n8n must use FastAPI APIs and must not connect directly to MySQL.
 ```
 
 ---
@@ -173,7 +172,9 @@ Content-Type: application/json
 
 # 7. Authentication
 
-Internal application APIs should use authenticated requests.
+The authentication API provides bearer-token protection for
+`GET /api/v1/auth/me` and `GET /api/v1/users`. Other endpoints are not made
+authenticated by this MVP scope.
 
 The preferred MVP authentication model is:
 
@@ -226,6 +227,9 @@ React must never contain:
 ---
 
 # 9. Roles
+
+The existing database constrains role values, but this MVP authentication API
+does not expose role management or implement role-based permissions.
 
 Initial roles:
 
@@ -333,7 +337,50 @@ This endpoint should not expose secrets or sensitive infrastructure information.
 
 ---
 
-# 13. Authentication Endpoints
+# 13. Authentication and User Endpoints
+
+JWT settings are read from the existing environment configuration:
+`JWT_SECRET`, `JWT_ALGORITHM`, and `ACCESS_TOKEN_EXPIRE_MINUTES`. `JWT_SECRET`
+must be a non-placeholder value of at least 32 bytes. The example placeholder
+is rejected; authentication returns `503 Service Unavailable` until a valid
+secret is configured. The default access-token lifetime is 60 minutes.
+
+## Register
+
+```http
+POST /api/v1/auth/register
+```
+
+Request:
+
+```json
+{
+  "name": "Sales Agent",
+  "email": "agent@example.test",
+  "password": "a-fictional-password"
+}
+```
+
+The password is stored as a bcrypt hash. Registration normalizes the email to
+lowercase and creates an active account. The existing required database role
+is assigned internally; clients cannot provide or change it. A duplicate
+email returns `409 Conflict`; invalid input returns `422 Unprocessable Entity`.
+
+Response (`201 Created`):
+
+```json
+{
+  "id": "uuid",
+  "name": "Sales Agent",
+  "email": "agent@example.test",
+  "account_status": "ACTIVE",
+  "created_at": "2026-11-30T12:00:00Z",
+  "updated_at": "2026-11-30T12:00:00Z"
+}
+```
+
+Neither the registration response nor any other user response includes a
+password or password hash.
 
 ## Login
 
@@ -356,13 +403,32 @@ POST /api/v1/auth/login
 {
   "access_token": "jwt-token",
   "token_type": "bearer",
-  "expires_in": 3600,
-  "user": {
-    "id": "uuid",
-    "name": "Sales Agent",
-    "email": "agent@primehomes.com",
-    "role": "SALES_AGENT"
-  }
+  "expires_in": 3600
+}
+```
+
+Invalid credentials return `401 Unauthorized`. Tokens contain the user UUID
+and expiry; invalid or expired tokens are rejected.
+
+## List Users
+
+```http
+GET /api/v1/users?page=1&limit=20
+Authorization: Bearer <access_token>
+```
+
+Authentication is required. `page` starts at 1 and `limit` must be between 1
+and 100. The response is paginated, ordered newest first, and contains only
+`id`, `name`, `email`, `account_status`, `created_at`, and `updated_at` per
+user. Password hashes and roles are not returned.
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "limit": 20,
+  "total": 0,
+  "total_pages": 0
 }
 ```
 
@@ -372,9 +438,11 @@ POST /api/v1/auth/login
 
 ```http
 GET /api/v1/auth/me
+Authorization: Bearer <access_token>
 ```
 
-Returns the authenticated user's profile.
+Returns the authenticated user's safe profile. Missing, invalid, expired, or
+inactive-user tokens return `401 Unauthorized`.
 
 Example:
 
@@ -383,8 +451,9 @@ Example:
   "id": "uuid",
   "name": "John Doe",
   "email": "john@example.com",
-  "role": "SALES_AGENT",
-  "status": "ACTIVE"
+  "account_status": "ACTIVE",
+  "created_at": "2026-11-30T12:00:00Z",
+  "updated_at": "2026-11-30T12:00:00Z"
 }
 ```
 
@@ -440,19 +509,30 @@ Example:
   "phone": "+2348012345678",
   "property_type": "APARTMENT",
   "transaction_type": "BUY",
-  "bedrooms": 3,
   "location": "Lekki",
+  "location_scope": null,
+  "bedrooms": 3,
+  "property_size_sqm": null,
+  "budget_min": null,
   "budget_max": 80000000,
+  "budget_is_approximate": null,
   "currency": "NGN",
   "timeline": "WITHIN_3_MONTHS",
   "status": "NEW",
-  "classification": null,
-  "score": null,
+  "classification": "HOT",
+  "score": 80,
+  "score_reason": "Intent: clear BUY intent (+20); property requirement: specific type APARTMENT; bedroom count or property size provided (+15); location: unknown location (+0); budget: clear budget or range (+20); timeline: within 3 months timeline (+15); contact: phone available, email available, name available (+10). Total: 80/100 (HOT).",
+  "last_contacted_at": null,
   "source": "WEBSITE",
   "created_at": "2026-09-03T10:30:00Z",
   "updated_at": "2026-09-03T10:30:00Z"
 }
 ```
+
+`GET /api/v1/leads/{lead_id}` and `PATCH /api/v1/leads/{lead_id}` return the
+same `LeadRead` fields. The `location`, `timeline`, and `source` response names
+are serialization aliases for the model fields `preferred_location`,
+`preferred_timeline`, and `lead_source`.
 
 ---
 
@@ -468,7 +548,7 @@ Example:
 GET /api/v1/leads/550e8400-e29b-41d4-a716-446655440000
 ```
 
-Returns the complete lead summary available to the authenticated user.
+Returns the lead summary. This endpoint is not currently protected by the JWT user-authentication dependency.
 
 ---
 
@@ -499,57 +579,15 @@ The backend should validate whether the requested changes are permitted.
 
 ---
 
-# 19. Lead Status Update
+# 19. Lead Status Update (Not Implemented)
 
-Status transitions should have a dedicated operation where business rules are important.
-
-```http
-POST /api/v1/leads/{lead_id}/status
-```
-
-### Request
-
-```json
-{
-  "status": "CONTACTED",
-  "reason": "Sales agent contacted customer by phone."
-}
-```
-
-The backend should validate the transition.
-
-Example:
-
-```text
-NEW → CONTACTED
-```
-
-may be invalid if qualification or assignment is required first.
+There is no dedicated lead-status endpoint or transition workflow. A supported `status` may be supplied in `PATCH /api/v1/leads/{lead_id}`; this does not implement a full state-transition graph. The request/response example in earlier drafts is a future proposal only.
 
 ---
 
 # 20. Lead Classification
 
-Classification should normally be calculated by the qualification service.
-
-Example:
-
-```text
-POST /api/v1/leads/{lead_id}/qualify
-```
-
-The backend/n8n workflow can trigger qualification.
-
-Response:
-
-```json
-{
-  "lead_id": "uuid",
-  "score": 85,
-  "classification": "HOT",
-  "reason": "High budget, specific property, clear location and immediate timeline."
-}
-```
+Lead creation and relevant lead updates automatically calculate the authoritative score and classification in FastAPI. The supported classifications are HOT (80–100), WARM (60–79), and COLD (0–59). There is no separate `/qualify` endpoint. n8n must not calculate or override the stored score.
 
 ---
 
@@ -566,7 +604,8 @@ Basic response:
   "items": [],
   "page": 1,
   "limit": 20,
-  "total": 0
+  "total": 0,
+  "total_pages": 0
 }
 ```
 
@@ -574,20 +613,13 @@ Basic response:
 
 # 22. Lead Filtering
 
-Supported query parameters:
+Currently supported query parameters:
 
 ```text
 status
 classification
-property_type
 transaction_type
-location
-assigned_to
-source
-min_score
-max_score
-created_from
-created_to
+search
 ```
 
 Example:
@@ -596,11 +628,17 @@ Example:
 GET /api/v1/leads?classification=HOT&status=QUALIFIED
 ```
 
+The `search` parameter matches lead name, email, phone, or preferred location.
+
+```http
+GET /api/v1/leads?search=lekki&transaction_type=BUY
+```
+
 ---
 
-# 23. Lead Sorting
+# 23. Lead Sorting (Planned)
 
-Supported initial sort fields:
+Sorting is not currently exposed by the lead-list endpoint. Planned sort fields:
 
 ```text
 created_at
@@ -615,7 +653,7 @@ Example:
 GET /api/v1/leads?sort=score&order=desc
 ```
 
-The backend must validate allowed sort fields.
+When implemented, the backend must validate allowed sort fields.
 
 Arbitrary database expressions must never be accepted from clients.
 
@@ -669,9 +707,12 @@ Example:
 ```json
 {
   "lead_id": "lead-uuid",
-  "channel": "WEB"
+  "channel": "WEB",
+  "external_conversation_id": "provider-conversation-id"
 }
 ```
+
+`external_conversation_id` is optional.
 
 Response:
 
@@ -680,10 +721,16 @@ Response:
   "id": "conversation-uuid",
   "lead_id": "lead-uuid",
   "channel": "WEB",
+  "external_conversation_id": "provider-conversation-id",
   "status": "ACTIVE",
-  "created_at": "2026-09-03T10:30:00Z"
+  "started_at": "2026-09-03T10:30:00Z",
+  "ended_at": null,
+  "created_at": "2026-09-03T10:30:00Z",
+  "updated_at": "2026-09-03T10:30:00Z"
 }
 ```
+
+Conversation creation and retrieval use this `ConversationRead` shape.
 
 ---
 
@@ -694,6 +741,14 @@ GET /api/v1/conversations/{conversation_id}
 ```
 
 Returns conversation metadata.
+
+Lead conversations can be listed with pagination:
+
+```http
+GET /api/v1/leads/{lead_id}/conversations?page=1&limit=20
+```
+
+The endpoint returns `items`, `page`, `limit`, `total`, and `total_pages`.
 
 ---
 
@@ -706,7 +761,7 @@ GET /api/v1/conversations/{conversation_id}/messages
 Example:
 
 ```http
-GET /api/v1/conversations/123/messages?page=1&limit=50
+GET /api/v1/conversations/550e8400-e29b-41d4-a716-446655440000/messages?page=1&limit=50
 ```
 
 Response:
@@ -716,14 +771,19 @@ Response:
   "items": [
     {
       "id": "message-1",
+      "conversation_id": "conversation-uuid",
+      "sender_user_id": null,
       "sender_type": "CUSTOMER",
+      "direction": "INBOUND",
       "content": "I need a three bedroom apartment.",
+      "external_message_id": null,
       "created_at": "2026-09-03T10:31:00Z"
     }
   ],
   "page": 1,
   "limit": 50,
-  "total": 1
+  "total": 1,
+  "total_pages": 1
 }
 ```
 
@@ -739,9 +799,15 @@ Request:
 
 ```json
 {
+  "sender_type": "CUSTOMER",
+  "direction": "INBOUND",
   "content": "I am looking for a 3-bedroom apartment in Lekki."
 }
 ```
+
+`sender_type` must be `CUSTOMER`, `BOT`, `AGENT`, or `SYSTEM`; `direction`
+must be `INBOUND` or `OUTBOUND`. `external_message_id` and `sender_user_id`
+are optional.
 
 Response:
 
@@ -749,13 +815,16 @@ Response:
 {
   "id": "message-uuid",
   "conversation_id": "conversation-uuid",
+  "sender_user_id": null,
   "sender_type": "CUSTOMER",
+  "direction": "INBOUND",
   "content": "I am looking for a 3-bedroom apartment in Lekki.",
+  "external_message_id": null,
   "created_at": "2026-09-03T10:32:00Z"
 }
 ```
 
-The message creation may trigger an n8n workflow.
+Message creation currently validates and persists the message only; it does not dispatch an n8n workflow. Reusing an `external_message_id` within the same conversation returns `409 Conflict`.
 
 ---
 
@@ -819,9 +888,9 @@ The API should not unnecessarily block the customer request while long-running p
 
 ---
 
-# 31. Message Processing Status
+# 31. Message Processing Status (Not Implemented)
 
-A message may have a processing state.
+A message-processing state is not present in the current model or API. The following states are a proposal only:
 
 Conceptually:
 
@@ -843,86 +912,49 @@ Example:
 
 ---
 
-# 32. n8n Webhook
+# 32. n8n Webhook (Pending Selection)
 
-n8n may expose a webhook to receive processing events.
-
-Example:
-
-```http
-POST /webhooks/n8n/lead-processing
-```
-
-However, webhook URLs and authentication mechanisms should be kept private.
-
-The exact production n8n URL will be environment-specific.
+No webhook path or FastAPI-to-n8n event contract is implemented or selected.
+The backend settings include `n8n_webhook_url` and `n8n_webhook_secret`, but
+the application does not currently use them. The default URL is a placeholder,
+not an approved path or integration contract. Do not implement consumers
+against paths proposed in older drafts. Select and standardize the trigger
+path, payload, delivery, and authentication before workflow implementation.
 
 ---
 
 # 33. FastAPI → n8n Event
 
-When a new customer message requires AI processing:
-
-```text
-FastAPI
-   ↓
-n8n Webhook
-```
-
-Payload:
-
-```json
-{
-  "event": "MESSAGE_RECEIVED",
-  "message_id": "uuid",
-  "conversation_id": "uuid",
-  "lead_id": "uuid",
-  "timestamp": "2026-09-03T10:32:00Z"
-}
-```
-
-n8n should retrieve whatever additional data it requires through authorized APIs rather than receiving excessive customer data in every event.
+Automatic dispatch when a message is created is not implemented. The event name, payload fields, authentication, and delivery guarantees are pending; no event JSON shown in earlier drafts is an approved contract. Once designed, n8n should retrieve additional context through FastAPI rather than connect directly to MySQL.
 
 ---
 
 # 34. n8n → FastAPI
 
-n8n may call internal APIs to update application data.
+n8n may use the existing APIs for supported operations after service authentication is designed. Currently there is no dedicated service-to-service authentication.
 
 Examples:
 
 ```text
-POST /api/v1/leads/{id}/qualify
-PATCH /api/v1/leads/{id}
-POST /api/v1/leads/{id}/activities
-POST /api/v1/conversations/{id}/messages
+PATCH /api/v1/leads/{lead_id}
+POST /api/v1/conversations/{conversation_id}/messages
+GET /api/v1/conversations/{conversation_id}
+GET /api/v1/conversations/{conversation_id}/messages
 ```
 
-n8n should not directly manipulate PostgreSQL tables.
+n8n must not directly manipulate MySQL tables. There is no `/qualify` or activities endpoint.
 
 ---
 
 # 35. Internal Service Authentication
 
-Requests from n8n to FastAPI should use a service credential.
-
-Conceptually:
-
-```http
-Authorization: Bearer <service-token>
-```
-
-or an equivalent secure mechanism.
-
-Service credentials must be stored in n8n's credential system/environment secrets.
-
-They must not be hard-coded inside workflow nodes.
+Dedicated n8n-to-FastAPI service authentication is a pending decision and is not implemented. The existing user JWT flow is not a service credential. Do not use a user's email/password or user JWT as an assumed n8n authentication method. Store future credentials in the appropriate credential store, never in workflow code.
 
 ---
 
-# 36. AI Extraction Contract
+# 36. AI Extraction Contract (Internal Proposal, Not an API Schema)
 
-The AI layer should produce structured output.
+The eventual AI-to-FastAPI field mapping is not implemented or finalized. Any internal AI output must be treated as untrusted and mapped only to supported lead request fields; `intent` and `confidence` are not accepted lead fields.
 
 Example:
 
@@ -942,7 +974,7 @@ Example:
 
 AI output should be treated as **untrusted input**.
 
-FastAPI/n8n must validate it before writing it to the database.
+FastAPI must validate supported fields through the existing lead API before persistence. n8n must not write directly to the database.
 
 ---
 
@@ -1003,37 +1035,23 @@ The system should identify missing high-value information and continue the conve
 
 ---
 
-# 39. Qualification Endpoint
+# 39. Qualification Endpoint (Not Implemented)
 
 ```http
 POST /api/v1/leads/{lead_id}/qualify
 ```
 
-Purpose:
-
-Calculate or refresh lead qualification.
-
-Response:
-
-```json
-{
-  "lead_id": "uuid",
-  "score": 78,
-  "classification": "WARM",
-  "missing_fields": [
-    "timeline"
-  ],
-  "qualified": true
-}
-```
+No `/qualify` route exists. FastAPI calculates score/classification on lead creation and relevant updates.
 
 ---
 
-# 40. Lead Assignment
+# 40. Lead Assignment (Not Implemented)
 
 ```http
 POST /api/v1/leads/{lead_id}/assign
 ```
+
+This is a legacy proposal only; there is no lead-assignment endpoint or assignment workflow.
 
 Request:
 
@@ -1057,83 +1075,107 @@ Only authorized users should be able to assign leads.
 
 ---
 
-# 41. Follow-Up Creation
+# 41. Follow-Up Management
+
+Follow-up types are `CALL`, `EMAIL`, `WHATSAPP`, `MEETING`,
+`PROPERTY_VIEWING`, and `OTHER`. Status is assigned by the API and is one of
+`PENDING`, `COMPLETED`, or `CANCELLED`. Dates must include a timezone offset;
+responses are normalized to UTC.
+
+## Create Follow-Up
 
 ```http
-POST /api/v1/leads/{lead_id}/follow-ups
+POST /api/v1/follow-ups
 ```
 
 Request:
 
 ```json
 {
+  "lead_id": "lead-uuid",
   "type": "CALL",
   "scheduled_at": "2026-09-04T10:00:00Z",
+  "assigned_to": "sales-agent-uuid",
   "notes": "Discuss available 3-bedroom apartments."
 }
 ```
 
-Response:
+`assigned_to` and `notes` are optional. The lead must exist; if provided, the
+assigned user must exist. A successful response is `201 Created` with the
+follow-up representation shown below and initial status `PENDING`.
+
+## Retrieve Follow-Up
+
+```http
+GET /api/v1/follow-ups/{follow_up_id}
+```
+
+Returns `200 OK`, or `404 Not Found` when the follow-up does not exist.
+
+## List a Lead's Follow-Ups
+
+```http
+GET /api/v1/leads/{lead_id}/follow-ups?page=1&limit=20
+```
+
+The endpoint returns `404 Not Found` for an unknown lead. `page` starts at 1;
+`limit` must be between 1 and 100. Items are ordered by scheduled time
+ascending, then ID ascending. Response:
+
+```json
+{
+  "items": [],
+  "page": 1,
+  "limit": 20,
+  "total": 0,
+  "total_pages": 0
+}
+```
+
+## Update Follow-Up
+
+```http
+PATCH /api/v1/follow-ups/{follow_up_id}
+```
+
+Only pending follow-ups may be updated. Supply one or more of `type`,
+`scheduled_at`, `assigned_to`, or `notes`; omitted fields are preserved.
+`assigned_to` may be `null` to clear the assignee. Status, completion time, and
+lead ID cannot be changed through this endpoint. Invalid transitions return
+`409 Conflict`.
+
+## Complete or Cancel Follow-Up
+
+```http
+POST /api/v1/follow-ups/{follow_up_id}/complete
+POST /api/v1/follow-ups/{follow_up_id}/cancel
+```
+
+Both operations require the current status to be `PENDING`; attempts to change
+a completed or cancelled follow-up return `409 Conflict`. Completion sets
+`status` to `COMPLETED` and `completed_at` to the current UTC time. Cancellation
+sets `status` to `CANCELLED` and leaves `completed_at` unset.
+
+The response representation contains:
 
 ```json
 {
   "id": "follow-up-uuid",
   "lead_id": "lead-uuid",
+  "assigned_to": "sales-agent-uuid",
   "type": "CALL",
+  "scheduled_at": "2026-09-04T10:00:00Z",
+  "completed_at": null,
   "status": "PENDING",
-  "scheduled_at": "2026-09-04T10:00:00Z"
+  "notes": "Discuss available 3-bedroom apartments.",
+  "created_at": "2026-09-03T10:00:00Z",
+  "updated_at": "2026-09-03T10:00:00Z"
 }
 ```
 
 ---
 
-# 42. List Follow-Ups
-
-```http
-GET /api/v1/follow-ups
-```
-
-Supported filters:
-
-```text
-status
-assigned_to
-scheduled_from
-scheduled_to
-lead_id
-```
-
----
-
-# 43. Complete Follow-Up
-
-```http
-POST /api/v1/follow-ups/{follow_up_id}/complete
-```
-
-Request:
-
-```json
-{
-  "notes": "Customer requested property inspection next week."
-}
-```
-
-The backend should:
-
-```text
-Mark follow-up completed
-        ↓
-Create activity
-        ↓
-Update lead
-        ↓
-Potentially create next follow-up
-```
-
----
-
-# 44. Activity API
+# 44. Activity API (Not Implemented)
 
 ```http
 GET /api/v1/leads/{lead_id}/activities
@@ -1492,9 +1534,9 @@ Final business-rule enforcement
 
 ---
 
-# 59. API Contract Example
+# 59. Intended API and n8n Flow (Not Implemented End-to-End)
 
-Complete customer message flow:
+The following is target architecture only. Current message creation saves the message but does not dispatch n8n; subsequent AI extraction, lead update, bot-message persistence, and website delivery are not automatically connected.
 
 ```text
 POST /api/v1/conversations/{id}/messages
@@ -1506,7 +1548,7 @@ POST /api/v1/conversations/{id}/messages
        Save message
              │
              ▼
-       Trigger n8n
+       Future FastAPI event dispatch
              │
              ▼
        AI extraction
@@ -1530,7 +1572,7 @@ POST /api/v1/conversations/{id}/messages
        Save bot message
              │
              ▼
-       Notify customer
+       Website response delivery (mechanism pending)
              │
              ▼
        Notify sales if required
@@ -1860,7 +1902,7 @@ Never put secrets in source code.
 
 ## Rule 6
 
-Do not allow React to communicate directly with PostgreSQL.
+Do not allow React or n8n to communicate directly with MySQL.
 
 ## Rule 7
 
@@ -1953,6 +1995,6 @@ The final responsibility model should remain:
 
 The key principle is:
 
-> **React is the presentation layer, FastAPI is the application/API boundary, PostgreSQL is the system of record, n8n is the workflow orchestration layer, and AI is an intelligence component—not the source of truth.**
+> **React is the presentation layer, FastAPI is the application/API boundary, MySQL is the system of record, n8n is the approved workflow orchestrator, and AI is an intelligence component—not the source of truth. Backend-to-n8n integration remains future work.**
 
 This separation keeps the system understandable, testable, secure, and suitable for development by multiple engineers and AI coding agents.

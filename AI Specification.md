@@ -4,14 +4,16 @@
 
 **Document:** AI Specification  
 **Version:** 1.0  
-**Status:** Draft  
-**AI Role:** Natural Language Understanding, Extraction, Classification, Response Generation  
+**Status:** Provider approved; integration pending
+**AI Role:** Natural Language Understanding, Extraction, Recommendations, Response Generation
 **Orchestration:** n8n  
 **Backend:** FastAPI / Python  
-**Database:** PostgreSQL  
+**Database:** MySQL (accessed only through FastAPI)
 **Frontend:** React
 
 ---
+
+> **Implementation status:** Google Gemini is the approved provider, but no n8n AI workflow, Gemini model selection, or n8n Gemini credential is confirmed. Use n8n Credentials for provider authentication; never hardcode an API key. AI may interpret/extract and recommend, but FastAPI alone validates business fields and calculates the authoritative lead score. The examples below describe proposed behavior unless stated otherwise.
 
 # 1. Purpose
 
@@ -59,7 +61,7 @@ AI Layer
    ↓
 FastAPI
    ↓
-PostgreSQL
+MySQL
 ```
 
 ---
@@ -727,7 +729,7 @@ Do not rely entirely on the LLM's conversational memory.
 Instead:
 
 ```text
-PostgreSQL
+MySQL
     ↓
 Structured lead state
     ↓
@@ -1158,7 +1160,7 @@ This allows models to be changed without redesigning the application.
 
 # 49. AI Provider Configuration
 
-Model configuration should be externalized.
+Google Gemini is the approved provider. The exact Gemini model and n8n credential configuration remain to be selected and verified. Model configuration should be externalized.
 
 Example:
 
@@ -1564,7 +1566,7 @@ Test:
 FastAPI
 n8n
 AI
-PostgreSQL
+MySQL
 Notifications
 ```
 
@@ -1774,14 +1776,14 @@ Database
 
 ---
 
-# 77. PostgreSQL Integration
+# 77. MySQL and FastAPI Boundary
 
-AI should never write directly to PostgreSQL.
+AI should never write directly to MySQL. n8n must use FastAPI APIs for business records.
 
 Incorrect:
 
 ```text
-AI → PostgreSQL
+AI → MySQL
 ```
 
 Correct:
@@ -1793,7 +1795,7 @@ n8n
  ↓
 FastAPI
  ↓
-PostgreSQL
+MySQL
 ```
 
 ---
@@ -1863,7 +1865,7 @@ The final AI design is:
                            │
                   ┌────────┴────────┐
                   ▼                 ▼
-             PostgreSQL          Business
+             MySQL               Business
                                   Logic
                                     │
                   ┌─────────────────┘
@@ -1893,7 +1895,7 @@ FastAPI validates.
 FastAPI enforces.
 FastAPI controls.
 
-PostgreSQL remembers.
+MySQL stores authoritative data through FastAPI.
 
 n8n orchestrates.
 

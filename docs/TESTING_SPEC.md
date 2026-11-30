@@ -6,6 +6,8 @@
 
 This document defines how the Real Estate Lead Bot should be tested.
 
+> **Implementation baseline:** Backend API tests use isolated SQLite databases. The current implemented database is MySQL; business APIs are exercised through FastAPI. HOT is 80–100, WARM is 60–79, and COLD is 0–59. AI, n8n, frontend, end-to-end chat automation, and notification scenarios in this document are future test plans unless specifically implemented.
+
 The goal is to make sure that:
 
 - The application works as expected.
@@ -218,14 +220,15 @@ Test customer messages.
 Example:
 
 ```text
-POST /api/v1/messages
+POST /api/v1/conversations/{conversation_id}/messages
 ```
 
 Input:
 
 ```json
 {
-  "conversation_id": "conversation-id",
+  "sender_type": "CUSTOMER",
+  "direction": "INBOUND",
   "content": "I want a 3-bedroom apartment in Lekki."
 }
 ```
@@ -568,7 +571,7 @@ Score = 29
 Expected:
 
 ```text
-UNQUALIFIED
+COLD
 ```
 
 These boundary tests are important because small changes should not produce unexpected classifications.
@@ -584,7 +587,7 @@ Example:
 ```text
 First message
 Score = 25
-Classification = UNQUALIFIED
+Classification = COLD
 ```
 
 Customer later provides:
@@ -708,7 +711,7 @@ Simulate Google Sheets being unavailable.
 Expected:
 
 ```text
-PostgreSQL
+MySQL
    ↓
 Lead remains safely stored
 
@@ -717,7 +720,7 @@ Google Sheets
 Sync fails
 ```
 
-The lead should still exist in PostgreSQL.
+The lead should still exist in MySQL.
 
 The system can retry synchronization later.
 
@@ -839,7 +842,7 @@ Lead Score
 System classifies:
 
 ```text
-HOT / WARM / COLD / UNQUALIFIED
+HOT / WARM / COLD
 ```
 
 ### Step 8

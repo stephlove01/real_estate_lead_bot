@@ -4,15 +4,27 @@
 
 **Document:** System Architecture Document  
 **Version:** 1.0  
-**Status:** Draft  
+**Status:** Current-state aligned; future capabilities are explicitly marked
 **Product:** PrimeHomes Realty Real Estate Lead Bot  
 **Architecture Style:** Modular Application + Workflow Orchestration  
 **Frontend:** React  
 **Backend:** FastAPI / Python  
 **Automation:** n8n  
-**Primary Database:** SQL Database  
-**Operational Data / Reporting:** Google Sheets  
-**AI Layer:** LLM-based AI Processing
+**Primary Database:** MySQL
+**ORM:** SQLAlchemy
+**Operational Data / Reporting:** Google Sheets (future secondary integration)
+**AI Provider:** Google Gemini (approved; integration not yet implemented)
+
+## Implementation Baseline
+
+This document distinguishes the implemented MVP from the intended architecture. The implemented backend is FastAPI with SQLAlchemy and MySQL. The existing MVP database contains exactly five application tables: `leads`, `conversations`, `messages`, `follow_ups`, and `users`. There are no separate roles, lead-score, assignment, activity, or integration-sync tables in the current schema.
+
+The backend currently implements lead, conversation, message, follow-up, and basic user authentication APIs. FastAPI owns validation, persistence, and authoritative lead scoring. The React frontend, n8n workflows, Gemini integration, and Google Sheets reporting integration are not implemented. Backend-to-n8n dispatch, dedicated service authentication, event idempotency, due-follow-up retrieval, and website response delivery remain future work or pending decisions.
+
+The settings include `n8n_webhook_url` and `n8n_webhook_secret`, but the
+application does not currently use them. The default webhook URL is a
+placeholder; it does not select an approved path or define an integration
+contract.
 
 ---
 
@@ -82,7 +94,7 @@ n8n
 AI
   → Language Understanding + Extraction
 
-SQL Database
+MySQL
   → System of Record
 
 Google Sheets
@@ -150,14 +162,14 @@ AI should primarily handle:
 
 ---
 
-# 3.4 SQL Is the System of Record
+# 3.4 MySQL Is the System of Record
 
-The SQL database is the authoritative source for core application data.
+MySQL is the authoritative source for core application data, accessed through FastAPI.
 
 Google Sheets must not silently become an alternative source of truth.
 
 ```text
-SQL Database
+MySQL
      ↑
  System of Record
 ```
@@ -198,7 +210,7 @@ Notify
 
 # 3.6 Human-in-the-Loop
 
-The system must support human intervention.
+Human intervention is a business requirement, but full handoff, lead assignment, and assignment APIs are not implemented.
 
 AI should be able to hand conversations or leads to sales representatives when:
 
@@ -214,55 +226,22 @@ AI should be able to hand conversations or leads to sales representatives when:
 
 # 4. High-Level Architecture
 
-The initial architecture is:
+The implemented data path and approved, partly future automation boundary are:
 
 ```text
-                         ┌─────────────────────┐
-                         │      CUSTOMER       │
-                         └──────────┬──────────┘
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │    REACT FRONTEND   │
-                         │                     │
-                         │  Chat / Lead Form   │
-                         └──────────┬──────────┘
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │      FASTAPI        │
-                         │                     │
-                         │ API + Business      │
-                         │ Logic + Validation  │
-                         └──────────┬──────────┘
-                                    │
-                                    ▼
-                         ┌─────────────────────┐
-                         │        n8n          │
-                         │                     │
-                         │ Workflow            │
-                         │ Orchestration       │
-                         └──────────┬──────────┘
-                                    │
-                  ┌─────────────────┼──────────────────┐
-                  │                 │                  │
-                  ▼                 ▼                  ▼
-           ┌────────────┐   ┌──────────────┐   ┌──────────────┐
-           │     AI     │   │ SQL DATABASE │   │  NOTIFICATION│
-           │            │   │              │   │   SERVICES   │
-           └────────────┘   └──────────────┘   └──────────────┘
-                  │                 │
-                  │                 ▼
-                  │         ┌──────────────┐
-                  │         │ GOOGLE SHEETS│
-                  │         └──────────────┘
-                  │
-                  ▼
-           ┌──────────────────┐
-           │  SALES TEAM      │
-           │ Dashboard / CRM  │
-           └──────────────────┘
+Customer
+   ↓
+React website chat (planned)
+   ↓
+FastAPI ───────────────→ MySQL
+   │                     (exactly five MVP tables)
+   └··· planned event/API calls ···→ n8n
+                                      ├── Google Gemini
+                                      ├── Notifications
+                                      └── Google Sheets (future)
 ```
+
+The frontend must communicate with FastAPI, not directly with n8n. n8n must use FastAPI APIs for business data and must never connect directly to MySQL. FastAPI-to-n8n dispatch and the website's delivery mechanism for asynchronous bot responses are not implemented or finalized.
 
 ---
 
@@ -272,7 +251,7 @@ The initial architecture is:
 
 ### Responsibility
 
-The React application provides the user interface for customers and internal sales users.
+React is the approved frontend. A React customer chat and internal sales interface are target capabilities; frontend implementation is not present yet.
 
 ### Customer-facing functionality
 
@@ -284,7 +263,7 @@ The React application provides the user interface for customers and internal sal
 - Error states
 - Contact information collection
 
-### Sales-facing functionality
+### Proposed sales-facing functionality
 
 - Login
 - Lead dashboard
@@ -310,7 +289,7 @@ Communication should occur through the FastAPI API.
 
 # 6. FastAPI Backend
 
-FastAPI acts as the application's primary backend API.
+FastAPI is the implemented application API and system boundary for database and business operations.
 
 ## Responsibilities
 
@@ -328,25 +307,37 @@ FastAPI acts as the application's primary backend API.
 - Internal API integration
 - Security controls
 
-### Example API responsibilities
+### Implemented API capabilities
 
 ```text
-POST /api/v1/chat
-POST /api/v1/leads
-GET  /api/v1/leads
-GET  /api/v1/leads/{lead_id}
+POST  /api/v1/leads
+GET   /api/v1/leads
+GET   /api/v1/leads/{lead_id}
 PATCH /api/v1/leads/{lead_id}
-POST /api/v1/leads/{lead_id}/follow-ups
-GET  /api/v1/leads/{lead_id}/messages
+POST  /api/v1/conversations
+GET   /api/v1/conversations/{conversation_id}
+GET   /api/v1/leads/{lead_id}/conversations
+POST  /api/v1/conversations/{conversation_id}/messages
+GET   /api/v1/conversations/{conversation_id}/messages
+POST  /api/v1/follow-ups
+GET   /api/v1/follow-ups/{follow_up_id}
+GET   /api/v1/leads/{lead_id}/follow-ups
+PATCH /api/v1/follow-ups/{follow_up_id}
+POST  /api/v1/follow-ups/{follow_up_id}/complete
+POST  /api/v1/follow-ups/{follow_up_id}/cancel
+POST  /api/v1/auth/register
+POST  /api/v1/auth/login
+GET   /api/v1/auth/me
+GET   /api/v1/users
 ```
 
-The final API contract will be defined in the API Specification document.
+Exact request and response schemas are in `API Specification.md`. JWT authentication currently protects `/api/v1/auth/me` and `/api/v1/users`; the business APIs do not have dedicated n8n service authentication. There is no `/api/v1/chat`, global due-follow-up, lead-assignment, activity, or lead-qualification endpoint.
 
 ---
 
 # 7. n8n Workflow Engine
 
-n8n is the automation and orchestration layer.
+n8n is the approved automation and orchestration layer, but no project workflows are implemented yet.
 
 ## Responsibilities
 
@@ -361,10 +352,10 @@ n8n is the automation and orchestration layer.
 - Handle workflow-level retries
 - Route events
 
-### Example workflow
+### Intended workflow (backend dispatch remains unimplemented)
 
 ```text
-FastAPI Webhook
+FastAPI event dispatch (not implemented; trigger contract/path pending)
       ↓
 Validate Event
       ↓
@@ -374,9 +365,7 @@ AI Processing
       ↓
 Validate AI Output
       ↓
-Lead Qualification
-      ↓
-Update SQL
+Call supported FastAPI APIs
       ↓
 Send Customer Response
       ↓
@@ -387,7 +376,7 @@ Notify Sales Team
 
 # 8. AI Processing Layer
 
-The AI layer provides natural-language intelligence.
+Google Gemini is the approved AI provider for natural-language interpretation and response generation. Its n8n credential, model choice, and integration are not verified or implemented; API keys must be configured through n8n Credentials and must not be hard-coded.
 
 ## Responsibilities
 
@@ -510,72 +499,37 @@ Lead Score
 Lead Classification
 ```
 
-Example:
+The implemented service awards points for transaction type (+20), property type (+10), bedroom or size requirements (+5), location (+8 general or +15 specific), budget (+10 approximate or +20 clear), timeline (5–20), and contact details (name +2, email +3, phone +5). The score is bounded to 0–100 and classified as:
 
 ```text
-Score >= 80 → HOT
-Score 50-79 → WARM
-Score < 50  → COLD
+80–100 → HOT
+60–79  → WARM
+0–59   → COLD
 ```
 
-The exact scoring model will be defined in the Technical Specification.
+FastAPI's existing lead-scoring service owns the authoritative score and classification. Gemini may extract information or suggest next questions, but n8n and Gemini must not independently calculate the stored score. `UNQUALIFIED` is not an implemented classification.
 
 ---
 
-# 12. SQL Database
+# 12. MySQL Database
 
-The SQL database is the primary application datastore.
-
-Potential implementation:
+MySQL is the implemented system of record, accessed by FastAPI using SQLAlchemy. The current MVP schema contains exactly these five application tables:
 
 ```text
-PostgreSQL
+users
+leads
+conversations
+messages
+follow_ups
 ```
 
-or another suitable SQL database selected during implementation.
-
-## Core entities
-
-```text
-User
-Lead
-Conversation
-Message
-LeadScore
-LeadAssignment
-FollowUp
-Activity
-```
-
-Potential relationships:
-
-```text
-User
- │
- ├── owns/handles ──> Leads
- │
- └── performs ──────> Activities
-
-Lead
- │
- ├── has ──> Conversation
- │
- ├── has ──> Messages
- │
- ├── has ──> FollowUps
- │
- ├── has ──> Activities
- │
- └── has ──> LeadScore
-```
-
-The exact schema will be defined in the Database Design document.
+The implemented relationships are user-to-assigned follow-ups/messages where supported, lead-to-conversations, lead-to-follow-ups, and conversation-to-messages. Lead score and classification are fields on the lead; there are no separate score, role, assignment, activity, or integration tables. Any additional entities listed in older design material are future proposals only. n8n and the frontend must never access MySQL directly.
 
 ---
 
 # 13. Google Sheets
 
-Google Sheets is considered a secondary operational data destination.
+Google Sheets is approved only as a future secondary reporting integration; synchronization is not implemented.
 
 Possible use cases:
 
@@ -610,7 +564,7 @@ The synchronization process must be documented.
 
 # 14. Notification Layer
 
-The system should support sales-team notifications.
+Sales notifications are a planned capability, not an implemented integration. The delivery channel and notification workflow have not been selected.
 
 Potential channels:
 
@@ -639,113 +593,27 @@ Action:
 Contact customer immediately.
 ```
 
-Notification delivery should occur after successful lead persistence whenever possible.
+Any future notification should occur only after FastAPI has successfully persisted the authoritative lead data.
 
 ---
 
-# 15. End-to-End Customer Message Flow
+# 15. Website Chat Message Flow
 
-## Scenario
+## Implemented
 
-Customer sends:
+The backend can create leads, conversations, and inbound/outbound messages through the documented FastAPI endpoints. Message creation validates and persists the message. There is no `/api/v1/chat` endpoint, automatic n8n dispatch, AI processing, or confirmed asynchronous response-delivery mechanism.
 
-> “Hi, I need a 3-bedroom apartment around Lekki. My budget is around ₦80 million.”
+## Intended flow (not end-to-end implemented)
 
-### Step 1 — React
-
-React sends:
-
-```http
-POST /api/v1/chat
-```
-
----
-
-### Step 2 — FastAPI
-
-FastAPI:
-
-- Validates request
-- Identifies conversation
-- Stores incoming message if appropriate
-- Sends processing request/event to n8n
-
----
-
-### Step 3 — n8n
-
-n8n receives the workflow event.
-
----
-
-### Step 4 — AI
-
-AI extracts:
-
-```json
-{
-  "property_type": "APARTMENT",
-  "bedrooms": 3,
-  "location": "Lekki",
-  "budget_max": 80000000,
-  "currency": "NGN",
-  "transaction_type": "BUY"
-}
-```
-
----
-
-### Step 5 — Validation
-
-System validates:
-
-```text
-property_type ✓
-bedrooms ✓
-location ✓
-budget ✓
-currency ✓
-transaction_type ✓
-```
-
----
-
-### Step 6 — Qualification
-
-Qualification engine calculates:
-
-```text
-Score = 85
-Classification = HOT
-```
-
----
-
-### Step 7 — Database
-
-Lead and conversation information are stored in SQL.
-
----
-
-### Step 8 — Customer Response
-
-Bot responds:
-
-> “Thanks! I’ve captured your requirements. Our team will review suitable options and get back to you shortly.”
-
----
-
-### Step 9 — Sales Notification
-
-Sales team receives:
-
-```text
-HOT LEAD
-3-bedroom
-Lekki
-₦80M
-Buying
-```
+1. The React website chat sends a message to FastAPI.
+2. FastAPI validates and stores the inbound message.
+3. FastAPI dispatches a processing event to n8n. The event contract and webhook path are pending selection and implementation.
+4. n8n retrieves conversation and lead context through FastAPI and calls Gemini using an n8n Credential.
+5. n8n submits extracted, supported lead fields to FastAPI.
+6. FastAPI validates changes and recalculates the authoritative score.
+7. n8n generates a customer response and saves it through the message API.
+8. The website retrieves/displays that response through a delivery mechanism still to be agreed.
+9. Notifications and Google Sheets reporting may be added later.
 
 ---
 
@@ -792,53 +660,13 @@ The system should combine the relevant conversation context when processing subs
 
 # 17. Lead State Management
 
-Lead status must follow a controlled state model.
-
-Example:
-
-```text
-NEW
- ↓
-QUALIFYING
- ↓
-QUALIFIED
- ↓
-ASSIGNED
- ↓
-CONTACTED
- ↓
-ENGAGED
- ↓
-VIEWING_SCHEDULED
- ↓
-NEGOTIATING
- ↓
-CONVERTED
-```
-
-Alternative paths:
-
-```text
-QUALIFIED
-    ↓
-  NURTURE
-```
-
-```text
-CONTACTED
-    ↓
-  LOST
-```
-
-State transitions must be validated by the backend.
-
-The frontend must not arbitrarily set invalid states.
+The current lead API validates supported status values and allows status updates through `PATCH /api/v1/leads/{lead_id}`. It does not implement a full state-transition graph, assignment, or handoff. Any lifecycle beyond the current schema/API is future work and must not be presented as implemented.
 
 ---
 
 # 18. Event-Driven Interactions
 
-The system can use events to reduce tight coupling.
+Event-driven integration is an approved architectural direction, but no backend event dispatcher or n8n webhook contract is implemented. Potential future event types include:
 
 Example:
 
@@ -865,7 +693,7 @@ LeadQualified
 Notify Sales   Update Sheet
 ```
 
-Events should contain sufficient identifiers to retrieve the authoritative data from SQL.
+When designed, events should contain only identifiers needed for n8n to retrieve authoritative context through FastAPI. Event schema, delivery, authentication, retries, and deduplication are pending.
 
 ---
 
@@ -900,33 +728,27 @@ Follow-up automation
 Long-running workflows
 ```
 
-Potential pattern:
+Proposed pattern (not currently implemented):
 
 ```text
-Customer
+React
    ↓
-FastAPI
+FastAPI creates inbound message
    ↓
-Create Message
+FastAPI dispatches event to n8n (future)
    ↓
-Trigger Workflow
-   ↓
-Immediate Response
+FastAPI returns saved message
 ```
 
 Then:
 
 ```text
-n8n
- ↓
-AI
- ↓
-Qualification
- ↓
-Database
- ↓
-Notification
+n8n retrieves/updates data through FastAPI APIs
+   ↓
+Gemini processing and external integrations
 ```
+
+Messages have no processing-status field, and the website response-delivery mechanism is not defined.
 
 ---
 
@@ -1013,7 +835,7 @@ The synchronization can be retried later.
 
 # 21. Idempotency
 
-The system should prevent duplicate lead creation caused by retries or repeated requests.
+The message API rejects duplicate external message IDs within a conversation where supplied. Event-processing idempotency, retry-safe lead updates, follow-up reminder delivery tracking, and notification deduplication are not implemented and require explicit design.
 
 For example:
 
@@ -1027,7 +849,7 @@ YES
 Do not process again
 ```
 
-This is particularly important for:
+Future idempotency work is particularly important for:
 
 - Webhooks
 - n8n workflows
@@ -1039,35 +861,15 @@ This is particularly important for:
 
 # 22. Security Architecture
 
-## Customer-facing API
+## Implemented Authentication Scope
 
-Must implement:
+Registration and login issue JWT access tokens. JWT authentication currently protects `GET /api/v1/auth/me` and `GET /api/v1/users`. The lead, conversation, message, and follow-up APIs do not currently require authentication.
 
-- Request validation
-- Rate limiting where necessary
-- Input sanitization
-- Secure communication
-- Abuse protection
+There is no dedicated service-to-service credential for n8n. Do not treat user email/password login or user JWTs as an approved n8n service-authentication mechanism.
 
-## Internal dashboard
+## Not Implemented
 
-Must implement:
-
-```text
-Authentication
-      ↓
-Authorization
-      ↓
-Role-based access
-```
-
-Possible roles:
-
-```text
-ADMIN
-MANAGER
-SALES_AGENT
-```
+Role-based authorization, lead assignment, and full human handoff are future work. The current users table does not imply these capabilities.
 
 ---
 
@@ -1083,18 +885,14 @@ README
 Database records
 ```
 
-Examples:
+Configuration examples (names are not proof that integrations are configured):
 
 ```text
-AI_API_KEY
 DATABASE_URL
 JWT_SECRET
-N8N_API_KEY
-GOOGLE_SERVICE_ACCOUNT
-NOTIFICATION_API_KEY
 ```
 
-These should be stored through environment variables or an appropriate secrets-management system.
+The application JWT secret is configured through the existing environment setup. Gemini credentials must be created in n8n Credentials when that integration is implemented; no Gemini key or n8n credential is confirmed. Never place secrets in source code or workflow nodes.
 
 ---
 
@@ -1125,7 +923,7 @@ Google service credentials
 
 # 25. Observability
 
-Each request/workflow should have a correlation identifier.
+Request/workflow correlation is a future observability requirement; end-to-end correlation across FastAPI, n8n, Gemini, and notifications is not implemented.
 
 Example:
 
@@ -1245,14 +1043,11 @@ React
    ↓
 FastAPI
    ↓
-SQL Database
+MySQL
 
 n8n
-   ↓
-External integrations
-AI
-Notifications
-Automation
+   ↕ FastAPI APIs only
+Gemini / Notifications / scheduled workflows
 ```
 
 As demand grows, individual components can be scaled independently.
@@ -1277,97 +1072,61 @@ A possible deployment:
              │   FastAPI   │
              │   Backend   │
              └──────┬──────┘
-                    │
-          ┌─────────┴──────────┐
-          ▼                    ▼
-   ┌─────────────┐       ┌─────────────┐
-   │ SQL Database│       │     n8n     │
-   └─────────────┘       └──────┬──────┘
-                                │
-                   ┌────────────┼────────────┐
-                   ▼            ▼            ▼
-                  AI       Notifications   Sheets
+                    │                    ··· planned API/event integration
+                    ▼                    ···
+             ┌─────────────┐       ┌─────────────┐
+             │    MySQL    │       │     n8n     │
+             └─────────────┘       └──────┬──────┘
+                                          ├── Gemini
+                                          ├── Notifications
+                                          └── Sheets (future)
 ```
 
-The exact cloud provider and infrastructure will be defined later.
+The exact cloud provider and infrastructure will be defined later. n8n must not have database credentials or connect directly to MySQL.
 
 ---
 
 # 30. Repository Architecture
 
-Initial repository structure:
+Relevant current repository structure:
 
 ```text
-real-estate-lead-bot/
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── services/
-│   │   ├── hooks/
-│   │   ├── types/
-│   │   └── utils/
-│   ├── package.json
-│   └── README.md
-│
 ├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   ├── repositories/
-│   │   └── main.py
-│   │
-│   ├── tests/
-│   ├── requirements.txt
-│   └── README.md
-│
+│   ├── app/api/v1/
+│   ├── app/core/
+│   ├── app/db/
+│   ├── app/models/
+│   ├── app/repositories/
+│   ├── app/schemas/
+│   ├── app/services/
+│   ├── alembic/
+│   └── tests/
 ├── n8n/
-│   ├── workflows/
-│   ├── schemas/
+│   ├── workflows/ (placeholder; no workflow JSON implemented)
 │   └── README.md
-│
-├── database/
-│   ├── migrations/
-│   ├── seeds/
-│   └── README.md
-│
+├── frontend/ (React target; implementation not present)
 ├── docs/
-│   ├── product/
-│   ├── architecture/
-│   ├── technical/
-│   ├── api/
-│   ├── database/
-│   ├── features/
-│   ├── testing/
-│   └── operations/
-│
-├── tests/
-│
-├── .env.example
-├── AGENTS.md
-├── CONTRIBUTING.md
-└── README.md
+├── API Specification.md
+├── Database & Data Model Specification.md
+├── AI Specification.md
+└── System Architecture Document (SAD).md
 ```
 
-The structure may evolve, but responsibilities should remain separated.
+The architecture/decision records are maintained under `docs/architecture/decisions/`.
 
 ---
 
 # 31. Component Ownership Matrix
 
-| Component | Owns | Does Not Own |
+| Component | Responsibility | Implementation status |
 |---|---|---|
-| React | UI state and presentation | Business truth |
-| FastAPI | API + core business logic | UI |
-| n8n | Workflow orchestration | Primary database |
-| AI | Language interpretation | Authoritative business state |
-| SQL | Persistent application data | UI/workflows |
-| Google Sheets | Operational reporting | System of record |
-| Notification Service | Message delivery | Lead state |
+| React | UI state and presentation | Approved target; frontend not implemented |
+| FastAPI | API, validation, database operations, authoritative scoring | Implemented business boundary |
+| n8n | Workflow orchestration and external integrations | Approved; workflows and backend dispatch not implemented |
+| Gemini | Language interpretation, extraction, response suggestions | Approved provider; integration pending |
+| MySQL | Persistent application data | Implemented system of record; five MVP tables |
+| Google Sheets | Secondary reporting | Future integration only |
+| Human sales team | Business decisions and customer contact | Assignment and handoff tooling not implemented |
 
 ---
 
@@ -1375,10 +1134,10 @@ The structure may evolve, but responsibilities should remain separated.
 
 ## Lead
 
-Owned by:
+Authoritatively stored in:
 
 ```text
-SQL Database
+MySQL via FastAPI
 ```
 
 ## Conversation
@@ -1386,7 +1145,7 @@ SQL Database
 Owned by:
 
 ```text
-SQL Database
+MySQL via FastAPI
 ```
 
 ## Message
@@ -1394,7 +1153,7 @@ SQL Database
 Owned by:
 
 ```text
-SQL Database
+MySQL via FastAPI
 ```
 
 ## Lead Score
@@ -1402,20 +1161,14 @@ SQL Database
 Owned by:
 
 ```text
-Application / Qualification Logic
+FastAPI lead-scoring service
 ```
 
 and persisted in SQL.
 
 ## Workflow State
 
-Owned by:
-
-```text
-n8n
-```
-
-where appropriate.
+n8n may own transient execution state. Authoritative lead, conversation, message, user, and follow-up records remain in MySQL through FastAPI. No business workflow state table or message-processing status currently exists.
 
 ## Reporting Copy
 
@@ -1450,7 +1203,7 @@ React → SQL
 ### Boundary 2
 
 ```text
-FastAPI → SQL
+FastAPI → MySQL
 ```
 
 Not:
@@ -1461,7 +1214,7 @@ React → SQL
 
 ---
 
-### Boundary 3
+### Boundary 3 (intended; not yet implemented)
 
 ```text
 n8n → AI
@@ -1471,7 +1224,7 @@ through controlled integration.
 
 ---
 
-### Boundary 4
+### Boundary 4 (future)
 
 ```text
 n8n → Google Sheets
@@ -1503,7 +1256,7 @@ AI must not bypass validation.
 
 # 34. Architecture Decision Summary
 
-The current architectural decisions are:
+The confirmed decisions and implementation status are:
 
 | Decision | Choice |
 |---|---|
@@ -1511,18 +1264,18 @@ The current architectural decisions are:
 | Backend | FastAPI |
 | Language | Python |
 | Automation | n8n |
-| Primary database | SQL |
-| Initial SQL preference | PostgreSQL |
-| Secondary operational storage | Google Sheets |
-| AI | LLM-based service |
-| Architecture | Modular application + workflow orchestration |
-| Lead scoring | Deterministic rules |
-| AI output | Structured JSON/schema |
-| Authentication | Backend-controlled |
-| Authorization | Role-based |
-| Primary data source | SQL |
-| Workflow orchestration | n8n |
-| Human escalation | Supported |
+| Primary database | MySQL (implemented) |
+| ORM | SQLAlchemy (implemented) |
+| Application tables | leads, conversations, messages, follow_ups, users |
+| Secondary operational storage | Google Sheets (future) |
+| AI provider | Google Gemini (approved; integration pending) |
+| Lead scoring | FastAPI deterministic rules (implemented: HOT 80–100, WARM 60–79, COLD 0–59) |
+| Authentication | JWT user authentication (implemented for `/api/v1/auth/me` and `/api/v1/users`) |
+| n8n service authentication | Pending decision; not implemented |
+| Workflow orchestration | n8n (approved; workflows and dispatch pending) |
+| Website response delivery | Pending decision |
+| Due-follow-up retrieval | Missing global API; future work |
+| Human escalation | Not implemented |
 | Microservices | Not required for MVP |
 
 ---
@@ -1611,27 +1364,20 @@ This is future scope, not an MVP requirement.
 
 ---
 
-# 37. Architecture Validation Checklist
+# 37. Architecture Status Checklist
 
-Before implementation begins, verify:
-
-- [ ] Component responsibilities are defined.
-- [ ] Data ownership is defined.
-- [ ] SQL is established as the system of record.
-- [ ] Google Sheets is clearly secondary.
-- [ ] n8n responsibilities are defined.
-- [ ] AI responsibilities are defined.
-- [ ] Frontend/backend boundary is defined.
-- [ ] Authentication boundary is defined.
-- [ ] Lead state model is defined.
-- [ ] Failure handling is defined.
-- [ ] Retry strategy is defined.
-- [ ] Idempotency strategy is defined.
-- [ ] Observability requirements are defined.
-- [ ] Security boundaries are defined.
-- [ ] Repository structure is defined.
-- [ ] Architecture constraints are documented.
-- [ ] Future scaling path is understood.
+| Area | Status |
+|---|---|
+| React-to-FastAPI and FastAPI-to-MySQL ownership boundary | Confirmed |
+| Five-table MySQL MVP and FastAPI scoring ownership | Implemented |
+| n8n orchestration and Gemini provider | Approved; integration pending |
+| FastAPI-to-n8n event dispatch and webhook contract | Pending implementation and path selection |
+| n8n service-to-service authentication | Pending decision |
+| Event retries and idempotency | Not implemented |
+| Website response delivery | Pending decision |
+| Global due-follow-up retrieval and reminder idempotency | Not implemented |
+| Human handoff and lead assignment | Not implemented |
+| Google Sheets reporting | Future integration |
 
 ---
 
@@ -1698,28 +1444,20 @@ The system should not be designed around:
 
 Instead, every technology must have a clear responsibility.
 
-The target architecture is therefore:
+The implemented application data path is:
 
 ```text
 React
   ↓
 FastAPI
   ↓
-SQL
+MySQL
 ```
 
-with:
+The approved automation direction, pending integration work, is:
 
 ```text
-n8n
-  ↓
-Workflow orchestration
-  ↓
-AI
-  ↓
-Notifications
-  ↓
-Google Sheets synchronization
+FastAPI ⇄ n8n → Google Gemini / external integrations
 ```
 
-while keeping **business-critical state and data ownership inside the application architecture rather than inside AI prompts or automation workflows**.
+The frontend is not implemented, and n8n must communicate with FastAPI rather than MySQL. Keep business-critical state and data ownership inside FastAPI and MySQL, not AI prompts or automation workflows.

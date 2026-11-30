@@ -58,7 +58,7 @@ See [`docs/TASK.md`](docs/TASK.md) for the full task tracker.
 |----------------|-------------------------|
 | Frontend       | React                   |
 | Backend        | Python + FastAPI        |
-| Database       | PostgreSQL              |
+| Database       | MySQL                   |
 | Automation     | n8n                     |
 | AI             | LLM (provider TBD)      |
 | Reporting      | Google Sheets (secondary) |
@@ -77,7 +77,7 @@ real_estate_lead_bot/
 ├── docs/                     # Specification documents (consolidation in progress)
 ├── .env.example
 ├── .gitignore
-├── docker-compose.yml        # Local Postgres + n8n
+├── docker-compose.yml        # Local n8n
 ├── LICENSE
 └── README.md
 ```
@@ -112,8 +112,10 @@ docker compose up -d
 
 This starts:
 
-- PostgreSQL on `localhost:5432`
 - n8n on `localhost:5678`
+
+MySQL runs locally on your computer and should be available on `localhost:3306`.
+Set its credentials in the ignored `.env` file's `DATABASE_URL`.
 
 ### 3. Backend (once implemented)
 

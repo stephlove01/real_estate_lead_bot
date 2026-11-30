@@ -10,6 +10,8 @@ The goal is to provide a simple implementation guide that developers and AI codi
 
 The project should be developed in small, testable stages.
 
+> **Current status:** The FastAPI lead, conversation/message, follow-up, and authentication/user APIs are implemented. The steps below are a staged development guide, not a claim that the frontend or n8n workflows exist. FastAPI performs authoritative lead scoring; there is no separate qualification endpoint.
+
 ---
 
 # 2. Core Technology Stack
@@ -24,7 +26,7 @@ Backend
 → Python + FastAPI
 
 Database
-→ PostgreSQL
+→ MySQL
 
 Automation
 → n8n
@@ -193,14 +195,14 @@ Those belong in n8n.
 
 # 8. Database Setup
 
-PostgreSQL should be the primary database.
+MySQL should be the primary database.
 
 The application should use a database URL stored in an environment variable.
 
 Example:
 
 ```env
-DATABASE_URL=postgresql://username:password@localhost:5432/real_estate_leads
+DATABASE_URL=mysql+pymysql://username:password@localhost:3306/real_estate_leads
 ```
 
 Credentials must not be committed to Git.
@@ -264,7 +266,7 @@ Example:
 ```env
 APP_ENV=development
 
-DATABASE_URL=
+DATABASE_URL=mysql+pymysql://username:password@localhost:3306/real_estate_leads
 
 JWT_SECRET=
 
@@ -340,21 +342,15 @@ GET /api/v1/conversations/{id}
 Implement:
 
 ```text
-POST /api/v1/messages
+POST /api/v1/conversations/{conversation_id}/messages
 GET /api/v1/conversations/{id}/messages
 ```
 
 ---
 
-### Step 6 — Qualification
+### Step 6 — Lead Scoring and Classification
 
-Implement the endpoint required to qualify or update a lead.
-
-Example:
-
-```text
-POST /api/v1/leads/{id}/qualify
-```
+Lead creation and relevant updates calculate score and classification in FastAPI. No separate qualification endpoint exists.
 
 ---
 
@@ -363,9 +359,12 @@ POST /api/v1/leads/{id}/qualify
 Implement:
 
 ```text
-POST /api/v1/leads/{id}/follow-ups
+POST /api/v1/follow-ups
+GET /api/v1/follow-ups/{id}
 GET /api/v1/leads/{id}/follow-ups
 PATCH /api/v1/follow-ups/{id}
+POST /api/v1/follow-ups/{id}/complete
+POST /api/v1/follow-ups/{id}/cancel
 ```
 
 ---
@@ -630,7 +629,7 @@ Google Sheets should be treated as a secondary operational tool.
 Example:
 
 ```text
-PostgreSQL
+MySQL
     ↓
 n8n
     ↓
@@ -642,7 +641,7 @@ The system should not depend on Google Sheets to function.
 If Google Sheets is temporarily unavailable:
 
 ```text
-PostgreSQL → Continue working
+MySQL → Continue working
 Google Sheets → Sync later
 ```
 
@@ -721,8 +720,8 @@ localhost:3000
 FastAPI
 localhost:8000
 
-PostgreSQL
-localhost:5432
+MySQL
+localhost:3306
 
 n8n
 localhost:5678
@@ -741,10 +740,10 @@ A basic development environment can contain:
 ```text
 React
 FastAPI
-PostgreSQL
 n8n
 ```
 
+MySQL runs locally on the developer's computer; Docker Compose starts n8n only.
 The AI provider does not need to run locally unless there is a specific reason to do so.
 
 ---
@@ -873,7 +872,7 @@ Do not:
 - Create unnecessary microservices.
 - Add multiple databases without a real requirement.
 - Put business logic in React.
-- Allow React to access PostgreSQL directly.
+- Allow React to access MySQL directly.
 - Put all logic inside n8n.
 - Allow AI to directly modify the database.
 - Duplicate the same business rules across multiple systems.
@@ -896,7 +895,7 @@ React Chat
    ↓
 FastAPI
    ↓
-PostgreSQL
+MySQL
 ```
 
 The customer should be able to send a message and have it successfully stored.
@@ -908,7 +907,7 @@ React
    ↓
 FastAPI
    ↓
-PostgreSQL
+MySQL
    ↓
 n8n
 ```

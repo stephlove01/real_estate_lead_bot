@@ -10,6 +10,8 @@
 
 ---
 
+> **Implementation alignment:** Product capabilities in this PRD include future scope. The implemented MVP database is MySQL, and FastAPI owns lead scoring. The authoritative implemented classifications are HOT (80–100), WARM (60–79), and COLD (0–59).
+
 ## 1. Executive Summary
 
 Real Estate Lead Bot is an AI-powered lead capture, qualification, and follow-up system designed for real estate businesses.
@@ -427,12 +429,12 @@ The bot should ask an appropriate follow-up question such as:
 
 The system should assign a numerical or categorical score to leads.
 
-Example categories:
+Implemented classification categories:
 
 ```text
-HIGH
-MEDIUM
-LOW
+HOT
+WARM
+COLD
 ```
 
 A numerical score may also be used.
@@ -440,10 +442,12 @@ A numerical score may also be used.
 Example:
 
 ```text
-80-100 → High
-50-79  → Medium
-0-49   → Low
+80–100 → HOT
+60–79  → WARM
+0–59   → COLD
 ```
+
+FastAPI calculates and persists the official score and classification. AI and n8n may extract or recommend information but must not independently determine the authoritative score.
 
 Potential scoring factors:
 

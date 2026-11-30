@@ -6,14 +6,16 @@
 **Version:** 1.0  
 **Status:** Draft  
 **Product:** PrimeHomes Realty Real Estate Lead Bot  
-**Primary Database:** SQL  
-**Recommended Database:** PostgreSQL  
+**Primary Database:** MySQL
+**ORM:** SQLAlchemy
 **Automation:** n8n  
 **Backend:** FastAPI / Python  
 **Frontend:** React  
-**Secondary Operational Store:** Google Sheets
+**Secondary Operational Store:** Google Sheets (future)
 
 ---
+
+> **Implementation baseline:** The implemented MVP uses MySQL and contains exactly five application tables: `leads`, `conversations`, `messages`, `follow_ups`, and `users`. Other entities and schema details described in this draft are proposals/future scope unless they are part of those five existing models. n8n must access business data only through FastAPI; it must not connect directly to MySQL. The current SQLAlchemy models and migrations are the source of truth for implemented columns and constraints.
 
 # 1. Purpose
 
@@ -45,12 +47,10 @@ Developers and AI coding agents must use this document when creating or modifyin
 
 # 2. Database Architecture
 
-The primary application data store is a relational SQL database.
-
-The recommended implementation is:
+The implemented primary application data store is MySQL, accessed only by FastAPI using SQLAlchemy:
 
 ```text
-PostgreSQL
+React → FastAPI → MySQL
 ```
 
 The database acts as the:
@@ -62,34 +62,13 @@ for all critical application data.
 High-level architecture:
 
 ```text
-                    ┌─────────────────┐
-                    │     React       │
-                    └────────┬────────┘
-                             │
-                             ▼
-                    ┌─────────────────┐
-                    │    FastAPI      │
-                    └────────┬────────┘
-                             │
-                             ▼
-                    ┌─────────────────┐
-                    │   PostgreSQL    │
-                    │                 │
-                    │ System of       │
-                    │ Record          │
-                    └────────┬────────┘
-                             │
-                             │
-                    ┌────────▼────────┐
-                    │      n8n        │
-                    │  Orchestration  │
-                    └────────┬────────┘
-                             │
-                  ┌──────────┼──────────┐
-                  ▼          ▼          ▼
-                 AI      Google Sheets Notifications
+React ──→ FastAPI ──→ MySQL
+              ↑
+              ┆ API calls only; n8n integration is pending
+             n8n ──→ Gemini / external integrations
 ```
 
+There is no direct n8n-to-MySQL connection.
 ---
 
 # 3. Data Ownership Principle
@@ -98,7 +77,7 @@ The most important database rule is:
 
 > **Core business data belongs in SQL.**
 
-The following must be persisted in SQL:
+The implemented tables persist leads, conversations, messages, follow-ups, and users. Potential future business records such as assignments, activities, workflow events, and integration synchronization would also belong in the system of record if separately approved and implemented:
 
 - Leads
 - Customers
@@ -112,7 +91,7 @@ The following must be persisted in SQL:
 - Statuses
 - Important workflow events
 
-Google Sheets is a secondary operational/reporting destination.
+Google Sheets is an approved future secondary operational/reporting destination; synchronization is not implemented.
 
 ---
 
@@ -153,22 +132,17 @@ Integration
 
 # 5. Entity Overview
 
-The initial database will contain these core entities:
+The implemented MVP database contains exactly these application tables:
 
 ```text
 users
-roles
 leads
 conversations
 messages
-lead_scores
-lead_assignments
 follow_ups
-activities
-integration_syncs
 ```
 
-Potential future entities:
+The following entities are not additional tables in the current schema; they remain proposed/future scope unless separately approved and implemented:
 
 ```text
 properties
@@ -327,7 +301,7 @@ OTHER
 UNKNOWN
 ```
 
-The exact implementation may use PostgreSQL enums or controlled string values.
+The implemented models use SQLAlchemy-controlled values and constraints; any additional database-specific enum design is future schema work.
 
 The API should validate allowed values.
 
@@ -340,7 +314,7 @@ Supported values:
 ```text
 BUY
 RENT
-SELL
+LEASE
 INQUIRE
 UNKNOWN
 ```
@@ -422,16 +396,15 @@ Invalid transitions should be rejected.
 
 Classification represents the business priority of the lead.
 
-Initial values:
+Implemented values:
 
 ```text
 HOT
 WARM
 COLD
-UNQUALIFIED
 ```
 
-Classification should be derived from the lead score and qualification rules.
+FastAPI derives classification from the authoritative lead score: HOT 80–100, WARM 60–79, and COLD 0–59. `UNQUALIFIED` is not an implemented classification.
 
 It should not be freely controlled by the frontend.
 
@@ -978,7 +951,7 @@ n8n should retry synchronization.
 
 Some information will not fit neatly into relational columns.
 
-For these cases, PostgreSQL `JSONB` fields may be used carefully.
+For future flexible metadata, MySQL `JSON` fields may be considered carefully.
 
 Example:
 
@@ -1666,7 +1639,7 @@ LeadService
       ↓
 LeadRepository
       ↓
-PostgreSQL
+MySQL
 ```
 
 This separation makes the backend easier to test and maintain.
@@ -2049,24 +2022,19 @@ Document significant database architecture changes using an ADR.
 
 ---
 
-# 75. MVP Database
+# 75. Implemented MVP Database
 
-The minimum viable database should contain:
+The current minimum viable database contains exactly:
 
 ```text
 users
-roles
 leads
 conversations
 messages
-lead_scores
-lead_assignments
 follow_ups
-activities
-integration_syncs
 ```
 
-This is sufficient to support the initial business workflow.
+This list reflects the existing application tables only. It must not be expanded without an approved schema change and migration.
 
 ---
 
@@ -2101,29 +2069,16 @@ These should only be introduced when required by actual product functionality.
 The fundamental model is:
 
 ```text
-                       USER
-                        │
-                        │
-                        ▼
-                       LEAD
-                 ┌──────┼──────┐
-                 │      │      │
-                 ▼      ▼      ▼
-          CONVERSATION SCORE ASSIGNMENT
-                 │
-                 ▼
-              MESSAGE
-                 
-                 LEAD
-                  │
-          ┌───────┼────────┐
-          ▼       ▼        ▼
-      FOLLOW-UP ACTIVITY  SYNC
+LEAD ──< CONVERSATION ──< MESSAGE
+  │
+  └──< FOLLOW_UP
+
+USER ──< assigned FOLLOW_UP / authored MESSAGE (where supported)
 ```
 
-The SQL database is the authoritative source of truth.
+The MySQL database is the authoritative source of truth, accessed through FastAPI. Lead score and classification are stored on leads; they do not have a separate score table.
 
-n8n orchestrates workflows.
+n8n is the approved workflow orchestrator; project workflows are not implemented.
 
 AI interprets natural language.
 
@@ -2131,39 +2086,24 @@ React presents information.
 
 FastAPI controls access and business operations.
 
-Google Sheets receives selected operational data.
+Google Sheets may receive selected operational data in a future integration.
 
 ---
 
-# 78. Definition of Done
+# 78. Implementation Status and Remaining Readiness
 
-The database layer is considered ready for MVP implementation when:
+Implemented MVP baseline:
 
-- [ ] PostgreSQL environment is configured.
-- [ ] Database schema is version controlled.
-- [ ] Migrations are implemented.
-- [ ] Users table exists.
-- [ ] Roles table exists.
-- [ ] Leads table exists.
-- [ ] Conversations table exists.
-- [ ] Messages table exists.
-- [ ] Lead scores table exists.
-- [ ] Lead assignments table exists.
-- [ ] Follow-ups table exists.
-- [ ] Activities table exists.
-- [ ] Integration synchronization table exists.
-- [ ] Foreign keys are implemented.
-- [ ] Required constraints are implemented.
-- [ ] Appropriate indexes exist.
-- [ ] Seed data exists for development.
-- [ ] Database connection is secured.
-- [ ] Tests exist for important database operations.
-- [ ] Migration rollback strategy is understood.
-- [ ] Backup strategy is documented for production.
+- MySQL with SQLAlchemy is configured.
+- The five existing application tables are `users`, `leads`, `conversations`, `messages`, and `follow_ups`.
+- The existing schema is migration-managed and has a baseline revision.
+- Foreign keys, constraints, indexes, development seed data, and backend database tests exist.
+
+Production readiness still requires environment-specific review, including backup/restore procedures, operational monitoring, and deployment security. These are not claims that extra schema entities exist.
 
 ---
 
-# 79. Final Database Principle
+# 79. Future Database Principle
 
 The database should be designed around the **business domain**, not around whichever technology happens to process the data.
 
@@ -2173,7 +2113,7 @@ The central business object is:
 LEAD
 ```
 
-Around the lead we maintain:
+Potential future lead-related capabilities could include:
 
 ```text
 Customer Information
@@ -2195,7 +2135,7 @@ Follow-up
 Activity History
 ```
 
-This gives PrimeHomes Realty a persistent representation of the entire customer journey:
+The existing schema does not yet include all of these capabilities. Future extensions may represent more of the customer journey:
 
 ```text
 Customer Enquiry
