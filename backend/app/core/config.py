@@ -1,11 +1,13 @@
 """Application settings loaded from environment variables."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=Path(__file__).resolve().parents[3] / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -14,9 +16,9 @@ class Settings(BaseSettings):
     app_name: str = "Real Estate Lead Bot"
     debug: bool = True
 
-    database_url: str = "postgresql://relb:relb_secret@localhost:5432/real_estate_leads"
+    database_url: str = "mysql+pymysql://username:password@localhost:3306/real_estate_leads"
 
-    jwt_secret: str = "change-me"
+    jwt_secret: str = ""
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
 
